@@ -37,10 +37,10 @@ try {
     $db = Database::getInstance()->getConnection();
     
     // Obtener parámetro opcional de filtro (por defecto: todos)
-    $filtro = $_GET['filtro'] ?? 'todos'; // todos, activos, inactivos
+    $filtro = $_GET['filtro'] ?? 'todos'; // todos, activos, inactivos, rechazados
     
     // Validar filtro
-    if (!in_array($filtro, ['todos', 'activos', 'inactivos'])) {
+    if (!in_array($filtro, ['todos', 'activos', 'inactivos', 'rechazados'])) {
         http_response_code(400);
         echo json_encode(['status' => 400, 'message' => 'Filtro inválido']);
         exit();
@@ -71,11 +71,14 @@ try {
     }
     // Si es administrador, mostrar todos (no agregar filtro adicional)
     
-    // Agregar filtro de activo si no es 'todos'
-    if ($filtro === 'activos') {
-        $sql .= " AND activo = 1";
+    // Filtro de estado. "Rechazado" tiene prioridad sobre activo/inactivo,
+    // por eso se excluye de los otros dos filtros.
+    if ($filtro === 'rechazados') {
+        $sql .= " AND estado_aprobacion = 'rechazado'";
+    } else if ($filtro === 'activos') {
+        $sql .= " AND activo = 1 AND estado_aprobacion <> 'rechazado'";
     } else if ($filtro === 'inactivos') {
-        $sql .= " AND activo = 0";
+        $sql .= " AND activo = 0 AND estado_aprobacion <> 'rechazado'";
     }
     
     $sql .= " ORDER BY created_at DESC";
