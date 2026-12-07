@@ -7,6 +7,7 @@
 require_once __DIR__ . '/../config/cors.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../middleware/auth.php';
+require_once __DIR__ . '/../utils/WhatsAppService.php';
 
 // Manejar preflight
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
@@ -60,7 +61,7 @@ try {
     $db = Database::getInstance()->getConnection();
     
     // Verificar que el usuario existe Y obtener su rol
-    $stmt = $db->prepare("SELECT id, nombre, apellido, correo, activo, rol FROM usuarios WHERE id = :id");
+    $stmt = $db->prepare("SELECT id, nombre, apellido, correo, activo, rol, cedula, whatsapp FROM usuarios WHERE id = :id");
     $stmt->bindParam(':id', $userId, PDO::PARAM_INT);
     $stmt->execute();
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -106,6 +107,26 @@ try {
         error_log("Advertencia: No se pudo registrar en auditoría: " . $e->getMessage());
     }
     
+    // ── Notificación de bienvenida por WhatsApp ─────────────────────────────
+    // Se envía solo cuando el usuario pasa de inactivo (0) a activo (1).
+    // Es no bloqueante: si Meta falla, la activación ya quedó guardada.
+    $whatsappResult = null;
+    if ($activoInt === 1 && (int)$user['activo'] === 0 && !empty($user['whatsapp'])) {
+        try {
+            $whatsapp = new WhatsAppService();
+            $whatsappResult = $whatsapp->sendTemplateMessage(
+                $user['whatsapp'],
+                'm02_srv_usuario_activo',
+                'en',
+                [$user['cedula']] // Parámetro posicional -> {{1}}
+            );
+            error_log('WhatsApp bienvenida - user: ' . $userId . ' | ok: ' . var_export($whatsappResult['ok'] ?? false, true) . ' | error: ' . ($whatsappResult['error'] ?? ''));
+        } catch (Throwable $e) {
+            error_log('Error enviando bienvenida WhatsApp: ' . $e->getMessage());
+            $whatsappResult = ['ok' => false, 'error' => $e->getMessage()];
+        }
+    }
+
     $estadoTexto = $activoInt ? 'activado y aprobado' : 'desactivado';
     $mensaje = "Usuario {$user['nombre']} {$user['apellido']} $estadoTexto exitosamente";
     
@@ -116,7 +137,8 @@ try {
         'data' => [
             'userId' => $userId,
             'activo' => $activoInt,
-            'estado_aprobacion' => $estadoAprobacion
+            'estado_aprobacion' => $estadoAprobacion,
+            'whatsapp' => $whatsappResult
         ]
     ]);
     
