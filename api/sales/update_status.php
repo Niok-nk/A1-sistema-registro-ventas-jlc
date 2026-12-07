@@ -53,6 +53,7 @@ try {
         'Venta sin registro en la DIAN',
         'Fecha de venta inválida: no corresponde al mes en curso',
         'Factura duplicada',
+        'Factura no corresponde con el artículo',
     ];
     if ($estado !== 'rechazada') {
         $observaciones = null; // Limpiar al no rechazar
