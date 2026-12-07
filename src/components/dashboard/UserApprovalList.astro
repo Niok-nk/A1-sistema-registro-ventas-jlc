@@ -12,7 +12,12 @@ interface Props {}
     <SearchBox
       placeholder="Buscar por cédula, nombre, distribuidor, correo o ciudad..."
     />
-    <FilterSelect label="Estado" filterid="user-status-filter" />
+    <FilterSelect label="Estado" filterid="user-status-filter">
+      <option value="">Todos</option>
+      <option value="activos">Activos</option>
+      <option value="inactivos">Inactivos</option>
+      <option value="rechazados">Rechazados</option>
+    </FilterSelect>
   </div>
 
   <!-- Loading State -->
@@ -128,6 +133,14 @@ interface Props {}
     margin-bottom: 1rem;
   }
 
+  .user-badges {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
   .user-info h3 {
     margin: 0 0 0.25rem 0;
     font-size: 1.125rem;
@@ -188,6 +201,14 @@ interface Props {}
     border-top: 1px solid var(--color-border);
   }
 
+  .user-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 1rem;
+    margin-left: auto;
+  }
+
   .user-date {
     font-size: 0.875rem;
     color: var(--color-text-secondary);
@@ -238,6 +259,58 @@ interface Props {}
 
   .toggle-label.inactivo {
     color: #a0aec0; /* Gris para inactivo */
+  }
+
+  .badge-rechazado {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    background-color: rgba(229, 62, 62, 0.15);
+    border: 1px solid #e53e3e;
+    color: #fc8181;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .btn-estado {
+    padding: 0.35rem 0.7rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color 0.2s,
+      color 0.2s,
+      border-color 0.2s;
+    white-space: nowrap;
+  }
+
+  .btn-rechazar {
+    background: transparent;
+    border: 1px solid #e53e3e;
+    color: #fc8181;
+  }
+
+  .btn-rechazar:hover:not(:disabled) {
+    background: rgba(229, 62, 62, 0.15);
+  }
+
+  .btn-reactivar {
+    background: transparent;
+    border: 1px solid #48bb78;
+    color: #68d391;
+  }
+
+  .btn-reactivar:hover:not(:disabled) {
+    background: rgba(72, 187, 120, 0.15);
+  }
+
+  .btn-estado:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 
   .toggle-switch {
@@ -369,6 +442,12 @@ interface Props {}
       gap: 1rem;
       align-items: flex-start;
     }
+
+    .user-actions {
+      width: 100%;
+      justify-content: space-between;
+      margin-left: 0;
+    }
   }
 </style>
 
@@ -403,7 +482,6 @@ interface Props {}
 
     // Estado
     let allUsers = [];
-    let currentFilter = "todos"; // todos, activos, inactivos
 
     // Elementos DOM
     const loadingState = document.getElementById("approval-loading");
@@ -448,7 +526,7 @@ interface Props {}
       showLoading();
 
       try {
-        const url = `${API_BASE}/users/pending.php?estado=${currentFilter}`;
+        const url = `${API_BASE}/users/pending.php`;
         const response = await fetch(url, {
           method: "GET",
           credentials: "include",
@@ -502,7 +580,8 @@ interface Props {}
         const fechaRegistro = new Date(user.created_at);
         const tiempoTranscurrido = getTimeAgo(fechaRegistro);
 
-        const isActive = user.activo === 1;
+        const isActive = Number(user.activo) === 1;
+        const isRejected = user.estado_aprobacion === "rechazado";
 
         // Normalizar el rol para asegurar que coincida con las clases CSS
         const rolNormalizado = user.rol.toLowerCase().trim();
@@ -516,7 +595,14 @@ interface Props {}
               <h3>${user.nombre} ${user.apellido}</h3>
               <p class="user-email">${user.correo}</p>
             </div>
-            <span class="role-badge role-${rolNormalizado}">${rolNormalizado === "administrador" ? "Admin" : rolNormalizado === "auditor" ? "Auditor" : "Asesor"}</span>
+            <div class="user-badges">
+              ${
+                isRejected
+                  ? `<span class="badge-rechazado">Rechazado</span>`
+                  : ""
+              }
+              <span class="role-badge role-${rolNormalizado}">${rolNormalizado === "administrador" ? "Admin" : rolNormalizado === "auditor" ? "Auditor" : "Asesor"}</span>
+            </div>
           </div>
 
           <div class="user-meta">
@@ -584,17 +670,25 @@ interface Props {}
                 : ""
             }
 
-            <div class="approval-toggle">
-              <span class="toggle-label ${isActive ? "activo" : "inactivo"}">${isActive ? "Activo" : "Inactivo"}</span>
-              <label class="toggle-switch">
-                <input
-                  type="checkbox"
-                  ${isActive ? "checked" : ""}
-                  data-user-id="${user.id}"
-                  data-current-state="${isActive ? "1" : "0"}"
-                />
-                <span class="toggle-slider ${isActive ? "active" : ""}"></span>
-              </label>
+            <div class="user-actions">
+              <div class="approval-toggle">
+                <span class="toggle-label ${isActive ? "activo" : "inactivo"}">${isActive ? "Activo" : "Inactivo"}</span>
+                <label class="toggle-switch">
+                  <input
+                    type="checkbox"
+                    ${isActive ? "checked" : ""}
+                    data-user-id="${user.id}"
+                    data-current-state="${isActive ? "1" : "0"}"
+                  />
+                  <span class="toggle-slider ${isActive ? "active" : ""}"></span>
+                </label>
+              </div>
+
+              ${
+                isRejected
+                  ? `<button class="btn-estado btn-reactivar" data-user-id="${user.id}" data-accion="aprobar">Quitar rechazo</button>`
+                  : `<button class="btn-estado btn-rechazar" data-user-id="${user.id}" data-accion="rechazar">Rechazar</button>`
+              }
             </div>
           </div>
         `;
@@ -605,9 +699,22 @@ interface Props {}
           handleToggle(e.target);
         });
 
+        // Event listener para el botón Rechazar / Quitar rechazo
+        const estadoBtn = card.querySelector(".btn-estado");
+        if (estadoBtn) {
+          estadoBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            handleEstadoAction(estadoBtn);
+          });
+        }
+
         // Event listener para abrir popup al hacer click en la card
         card.addEventListener("click", (e) => {
-          if (!e.target.closest(".toggle-switch") && window.UserProfilePopup) {
+          if (
+            !e.target.closest(".toggle-switch") &&
+            !e.target.closest(".btn-estado") &&
+            window.UserProfilePopup
+          ) {
             window.UserProfilePopup.show(user.id);
           }
         });
@@ -687,6 +794,45 @@ interface Props {}
       }
     }
 
+    // Rechazar / quitar rechazo (solo modifica estado_aprobacion)
+    async function handleEstadoAction(btn) {
+      const userId = parseInt(btn.getAttribute("data-user-id"));
+      const accion = btn.getAttribute("data-accion"); // 'rechazar' | 'aprobar'
+      const nuevoEstado = accion === "rechazar" ? "rechazado" : "aprobado";
+      const textoOriginal = btn.textContent;
+
+      btn.disabled = true;
+      btn.textContent = "Guardando...";
+
+      try {
+        const response = await fetch(`${API_BASE}/users/approve.php`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: userId, estado: nuevoEstado }),
+        });
+
+        const data = await response.json();
+
+        if (response.status !== 200) {
+          throw new Error(data.message || "Error al cambiar el estado");
+        }
+
+        const user = allUsers.find((u) => u.id === userId);
+        if (user) {
+          user.estado_aprobacion = nuevoEstado;
+        }
+
+        // Re-renderizar respetando el filtro activo
+        filterUsers();
+      } catch (error) {
+        console.error("Error cambiando estado de aprobación:", error);
+        alert(error.message || "Error al procesar la solicitud");
+        btn.disabled = false;
+        btn.textContent = textoOriginal;
+      }
+    }
+
     // Utilidades
     function capitalize(str) {
       return str.charAt(0).toUpperCase() + str.slice(1);
@@ -727,9 +873,14 @@ interface Props {}
           (user.correo && user.correo.toLowerCase().includes(searchTerm)) ||
           (user.ciudad && user.ciudad.toLowerCase().includes(searchTerm));
 
-        // Filtro de estado
-        const matchesStatus =
-          !statusFilter || user.activo.toString() === statusFilter;
+        // Filtro de estado (Rechazado tiene prioridad sobre activo/inactivo)
+        const estadoUsuario =
+          user.estado_aprobacion === "rechazado"
+            ? "rechazados"
+            : Number(user.activo) === 1
+              ? "activos"
+              : "inactivos";
+        const matchesStatus = !statusFilter || estadoUsuario === statusFilter;
 
         return matchesSearch && matchesStatus;
       });
